@@ -30,9 +30,54 @@ namespace GpuIcon
             UpdateIconTick();
         }
 
-        public float GetGpuUsage()
+        private List<GpuAdapter> adapters;
+        private DateTime adaptersTime = DateTime.MinValue;
+        private volatile string selectedAdapterName;
+
+        private List<GpuAdapter> GetAdapters(bool forceRefresh)
+        {
+            // LUIDs can change after a reboot or driver reset, so re-enumerate now and then
+            if (forceRefresh || adapters == null || (DateTime.Now - adaptersTime).TotalSeconds > 60)
+            {
+                adapters = GpuAdapters.Enumerate();
+                adaptersTime = DateTime.Now;
+            }
+            return adapters;
+        }
+
+        private List<GpuAdapter> FindAdapters(string gpuName)
+        {
+            Func<List<GpuAdapter>, List<GpuAdapter>> match = list => list
+                .Where(a => a.Name.IndexOf(gpuName, StringComparison.OrdinalIgnoreCase) >= 0)
+                .ToList();
+            var found = match(GetAdapters(false));
+            if (found.Count == 0)
+            {
+                found = match(GetAdapters(true));
+            }
+            return found;
+        }
+
+        public float GetGpuUsage(string gpuName)
         {
             float totalLoad = 0;
+
+            List<string> luidTags = null;
+            if (!String.IsNullOrWhiteSpace(gpuName))
+            {
+                var found = FindAdapters(gpuName.Trim());
+                if (found.Count == 0)
+                {
+                    selectedAdapterName = null;
+                    throw new InvalidOperationException(String.Format("No GPU matching \"{0}\" (check Settings)", gpuName.Trim()));
+                }
+                selectedAdapterName = found[0].Name;
+                luidTags = found.Select(a => a.LuidTag).ToList();
+            }
+            else
+            {
+                selectedAdapterName = null;
+            }
 
             using (var searcher = new ManagementObjectSearcher(
                 "SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine"))
@@ -43,6 +88,11 @@ namespace GpuIcon
                     try
                     {
                         string instanceName = obj["Name"]?.ToString() ?? "";
+
+                        if (luidTags != null && !luidTags.Any(tag => instanceName.IndexOf(tag, StringComparison.OrdinalIgnoreCase) >= 0))
+                        {
+                            continue; // counter belongs to another GPU
+                        }
 
                         if (instanceName.Contains("engtype_3D"))
                         {
@@ -63,6 +113,13 @@ namespace GpuIcon
             return Math.Min(totalLoad, 100);
         }
 
+        private void StartMeasurement()
+        {
+            // read the setting on the UI thread, measure in the background
+            string gpuName = settings.gpuName;
+            gpuUsageTask = Task.Run(() => GetGpuUsage(gpuName));
+        }
+
         public override void UpdateIconTick(object sender = null, EventArgs e = null)
         {
             float? newValue = null;
@@ -78,12 +135,12 @@ namespace GpuIcon
                 }
                 catch (Exception error) when (IsCounterError(error) || error is ManagementException)
                 {
-                    gpuUsageTask = Task.Run(GetGpuUsage);
+                    StartMeasurement();
                     ShowCounterUnavailable("GPU", error, settings.foregroundColor, settings.backgroundColor, settings.borderColor);
                     return;
                 }
             }
-            gpuUsageTask = Task.Run(GetGpuUsage);
+            StartMeasurement();
 
             Color foregroundColor = settings.foregroundColor;
             Color backgroundColor = settings.backgroundColor;
@@ -124,6 +181,12 @@ namespace GpuIcon
                     string tooltip = newValue.HasValue
                         ? String.Format("GPU: {0:F0}%\nAvg: {1:F0}%", newValue.Value, measurements.Average())
                         : "GPU: Measuring...";
+                    string adapterName = selectedAdapterName;
+                    if (adapterName != null)
+                    {
+                        // name last, so the library's 63-char tooltip cut only shortens the name
+                        tooltip += "\n" + adapterName;
+                    }
                     ChangeIcon(bitmap, tooltip);
                 }
             }

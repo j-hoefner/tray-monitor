@@ -35,5 +35,12 @@ namespace GpuIcon
             set { SetValueByMethod(MethodBase.GetCurrentMethod(), value); }
         }
 
+        // Part of the adapter name to monitor (e.g. "7700S"); empty = all GPUs summed (original behaviour)
+        public string gpuName
+        {
+            get { return GetValueByMethod(MethodBase.GetCurrentMethod(), ""); }
+            set { SetValueByMethod(MethodBase.GetCurrentMethod(), value ?? ""); }
+        }
+
     }
 }

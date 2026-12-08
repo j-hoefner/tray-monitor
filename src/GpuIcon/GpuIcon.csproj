@@ -68,6 +68,7 @@
   <ItemGroup>
     <Compile Include="CustomSettings.cs" />
     <Compile Include="CustomTrayIcon.cs" />
+    <Compile Include="GpuAdapters.cs" />
     <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="SettingsForm.cs">
