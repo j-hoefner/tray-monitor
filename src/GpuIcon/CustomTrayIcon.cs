@@ -60,7 +60,9 @@ namespace GpuIcon
 
         public float GetGpuUsage(string gpuName)
         {
-            float totalLoad = 0;
+            // Load per engine (e.g. "luid_..._phys_0_eng_2_engtype_Compute 0"), summed over processes.
+            // Like Task Manager, the GPU's load is its busiest engine, so compute work (e.g. LLMs) counts too.
+            var engineLoads = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
 
             List<string> luidTags = null;
             if (!String.IsNullOrWhiteSpace(gpuName))
@@ -94,13 +96,14 @@ namespace GpuIcon
                             continue; // counter belongs to another GPU
                         }
 
-                        if (instanceName.Contains("engtype_3D"))
+                        int luidStart = instanceName.IndexOf("luid_", StringComparison.OrdinalIgnoreCase);
+                        object utilValue = obj["UtilizationPercentage"];
+                        if (luidStart >= 0 && utilValue != null)
                         {
-                            object utilValue = obj["UtilizationPercentage"];
-                            if (utilValue != null)
-                            {
-                                totalLoad += Convert.ToSingle(utilValue);
-                            }
+                            string engine = instanceName.Substring(luidStart); // drop the "pid_N_" prefix
+                            float load;
+                            engineLoads.TryGetValue(engine, out load);
+                            engineLoads[engine] = load + Convert.ToSingle(utilValue);
                         }
                     }
                     finally
@@ -109,8 +112,9 @@ namespace GpuIcon
                     }
                 }
             }
-            
-            return Math.Min(totalLoad, 100);
+
+            float busiest = engineLoads.Count > 0 ? engineLoads.Values.Max() : 0;
+            return Math.Min(busiest, 100);
         }
 
         private void StartMeasurement()

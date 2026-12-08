@@ -8,7 +8,7 @@ namespace GpuIcon
     public partial class SettingsForm : Form
     {
         CustomSettings settings;
-        const string AllGpusText = "All GPUs (sum)";
+        const string AllGpusText = "All GPUs (busiest)";
         ComboBox gpuSelect;
 
         public SettingsForm()

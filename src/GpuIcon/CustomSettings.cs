@@ -35,7 +35,7 @@ namespace GpuIcon
             set { SetValueByMethod(MethodBase.GetCurrentMethod(), value); }
         }
 
-        // Part of the adapter name to monitor (e.g. "7700S"); empty = all GPUs summed (original behaviour)
+        // Part of the adapter name to monitor (e.g. "7700S"); empty = busiest engine across all GPUs
         public string gpuName
         {
             get { return GetValueByMethod(MethodBase.GetCurrentMethod(), ""); }
